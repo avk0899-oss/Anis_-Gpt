@@ -24,15 +24,20 @@ jobs:
           java-version: '17'
 
       - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
+        uses: android-actions/setup-android@v4
+        with:
+          packages: ''
+
+      - name: Install Android SDK 35
+        run: |
+          sdkmanager --install "platforms;android-35" "build-tools;35.0.0"
+          yes | sdkmanager --licenses
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.9'
 
       - name: Build APK and AAB
-        run: gradle assembleDebug bundleRelease
+        run: gradle --no-daemon assembleDebug bundleRelease
 
       - name: Upload APK and AAB
         uses: actions/upload-artifact@v4
@@ -41,4 +46,6 @@ jobs:
           path: |
             app/build/outputs/apk/debug/*.apk
             app/build/outputs/bundle/release/*.aab
+          if-no-files-found: error
+
 
