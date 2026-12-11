@@ -2,12 +2,15 @@
 package ai.anis.gpt
 
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -24,167 +27,292 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 private val Red = Color(0xFFE53935)
-private val Background = Color(0xFFF8F8FA)
-private val Ink = Color(0xFF202124)
+private val Background = Color(0xFFF7F7F8)
+private val Dark = Color(0xFF202123)
 
-data class ChatMessage(val text: String, val isUser: Boolean)
+data class ChatMessage(
+    val text: String,
+    val isUser: Boolean
+)
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent { MaterialTheme { AnisGPT() } }
+        setContent {
+            MaterialTheme {
+                AnisGPT()
+            }
+        }
     }
 }
 
 @Composable
 fun AnisGPT() {
-    var input by remember { mutableStateOf("") }
-    var researchMode by remember { mutableStateOf(false) }
-    var loading by remember { mutableStateOf(false) }
-
     val messages = remember {
-        mutableStateListOf(
-            ChatMessage("Assalam-o-Alaikum! Main ANIS GPT hoon. Aaj main aapki kya madad kar sakta hoon?", false)
-        )
+        mutableStateListOf<ChatMessage>()
+    }
+    var question by remember { mutableStateOf("") }
+    var loading by remember { mutableStateOf(false) }
+    val listState = rememberLazyListState()
+
+    LaunchedEffect(messages.size, loading) {
+        if (messages.isNotEmpty()) {
+            listState.animateScrollToItem(messages.size - 1)
+        }
     }
 
-    Column(Modifier.fillMaxSize().background(Background)) {
+    fun sendMessage() {
+        val text = question.trim()
+        if (text.isEmpty() || loading) return
+
+        messages.add(ChatMessage(text, true))
+        question = ""
+        loading = true
+
+        Thread {
+            var answer: String
+
+            try {
+                val connection = URL(
+                    "https://anis-gpt-api.avk0899.workers.dev/"
+                ).openConnection() as HttpURLConnection
+
+                connection.requestMethod = "POST"
+                connection.connectTimeout = 20000
+                connection.readTimeout = 60000
+                connection.doOutput = true
+                connection.setRequestProperty(
+                    "Content-Type", "application/json"
+                )
+
+                val body = JSONObject()
+                    .put("message", text)
+                    .toString()
+
+                connection.outputStream.use {
+                    it.write(body.toByteArray(Charsets.UTF_8))
+                }
+
+                val status = connection.responseCode
+                val stream = if (status in 200..299) {
+                    connection.inputStream
+                } else {
+                    connection.errorStream
+                }
+
+                val result = stream.bufferedReader().use {
+                    it.readText()
+                }
+
+                val json = JSONObject(result)
+
+                answer = if (status in 200..299) {
+                    json.optString("reply", "Koi jawab nahi mila.")
+                } else {
+                    "API Error: " +
+                        json.optString("error", "Request failed")
+                }
+
+                connection.disconnect()
+
+            } catch (e: Exception) {
+                answer = "Connection error: ${
+                    e.message ?: "Please try again."
+                }"
+            }
+
+            Handler(Looper.getMainLooper()).post {
+                messages.add(ChatMessage(answer, false))
+                loading = false
+            }
+        }.start()
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Background)
+            .imePadding()
+    ) {
         Row(
-            Modifier.fillMaxWidth().background(Color.White).padding(16.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(Color.White)
+                .padding(horizontal = 16.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(
-                Modifier.size(42.dp).background(Red, CircleShape),
+                modifier = Modifier
+                    .size(38.dp)
+                    .background(Red, CircleShape),
                 contentAlignment = Alignment.Center
             ) {
-                Text("A", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+                Text("A", color = Color.White, fontSize = 22.sp,
+                    fontWeight = FontWeight.Bold)
             }
+
             Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                Text("ANIS GPT", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Ink)
-                Text("Your AI Assistant", fontSize = 12.sp, color = Color.Gray)
+
+            Column(modifier = Modifier.weight(1f)) {
+                Text("ANIS GPT", fontSize = 19.sp,
+                    fontWeight = FontWeight.Bold, color = Dark)
+                Text("AI Assistant", fontSize = 12.sp,
+                    color = Color.Gray)
             }
+
             TextButton(onClick = {
-                messages.clear()
-                messages.add(ChatMessage("Nayi conversation shuru karein.", false))
-            }) { Text("New Chat", color = Red) }
+                if (!loading) messages.clear()
+            }) {
+                Text("New chat", color = Red)
+            }
         }
 
-        HorizontalDivider(color = Color.LightGray)
+        HorizontalDivider(color = Color(0xFFEAEAEA))
 
-        Row(
-            Modifier.fillMaxWidth().padding(12.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            FilterChip(selected = !researchMode, onClick = { researchMode = false }, label = { Text("AI Chat") })
-            FilterChip(selected = researchMode, onClick = { researchMode = true }, label = { Text("Deep Research") })
-        }
-
-        LazyColumn(
-            Modifier.weight(1f).fillMaxWidth(),
-            contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
-        ) {
-            items(messages) { message ->
-                Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = if (message.isUser) Arrangement.End else Arrangement.Start
+        if (messages.isEmpty()) {
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .padding(24.dp),
+                verticalArrangement = Arrangement.Center,
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(64.dp)
+                        .background(Red, CircleShape),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Surface(
-                        color = if (message.isUser) Red else Color.White,
-                        shape = RoundedCornerShape(18.dp),
-                        shadowElevation = 1.dp,
-                        modifier = Modifier.widthIn(max = 310.dp)
+                    Text("A", color = Color.White,
+                        fontSize = 34.sp, fontWeight = FontWeight.Bold)
+                }
+
+                Spacer(Modifier.height(20.dp))
+
+                Text(
+                    "How can I help you today?",
+                    fontSize = 23.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Dark
+                )
+
+                Spacer(Modifier.height(8.dp))
+
+                Text(
+                    "Ask anything. ANIS GPT is ready to help.",
+                    color = Color.Gray,
+                    fontSize = 14.sp
+                )
+            }
+        } else {
+            LazyColumn(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+                state = listState,
+                contentPadding = PaddingValues(
+                    horizontal = 14.dp,
+                    vertical = 18.dp
+                ),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                items(messages) { message ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = if (message.isUser)
+                            Arrangement.End else Arrangement.Start
                     ) {
-                        Text(
-                            message.text,
-                            Modifier.padding(14.dp),
-                            color = if (message.isUser) Color.White else Ink,
-                            fontSize = 15.sp
-                        )
+                        Surface(
+                            color = if (message.isUser)
+                                Color(0xFFECECEC) else Color.White,
+                            shape = RoundedCornerShape(18.dp),
+                            modifier = Modifier.widthIn(max = 310.dp)
+                        ) {
+                            Text(
+                                message.text,
+                                modifier = Modifier.padding(14.dp),
+                                color = Dark,
+                                fontSize = 15.sp,
+                                lineHeight = 22.sp
+                            )
+                        }
+                    }
+                }
+
+                if (loading) {
+                    item {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(18.dp),
+                                color = Red,
+                                strokeWidth = 2.dp
+                            )
+                            Spacer(Modifier.width(10.dp))
+                            Text("ANIS GPT is thinking...",
+                                color = Color.Gray, fontSize = 13.sp)
+                        }
                     }
                 }
             }
         }
 
-        Surface(color = Color.White, shadowElevation = 8.dp) {
-            Column(Modifier.padding(12.dp)) {
-                Text(
-                    if (loading) "ANIS GPT jawab tayyar kar raha hai..." else "Ask ANIS GPT anything",
-                    color = Color.Gray,
-                    fontSize = 12.sp
-                )
-                Spacer(Modifier.height(8.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    BasicTextField(
-                        value = input,
-                        onValueChange = { input = it },
-                        modifier = Modifier.weight(1f).padding(12.dp),
-                        textStyle = LocalTextStyle.current.copy(color = Ink, fontSize = 15.sp),
-                        decorationBox = { inner ->
-                            if (input.isEmpty()) Text("Message ANIS GPT...", color = Color.Gray)
-                            inner()
-                        }
-                    )
-                    Button(
-                        enabled = !loading,
-                        onClick = {
-                            val question = input.trim()
-                            if (question.isNotEmpty()) {
-                                messages.add(ChatMessage(question, true))
-                                input = ""
-                                loading = true
-
-                                Thread {
-                                    var answer = ""
-                                    try {
-                                        val connection = URL("https://anis-gpt-api.avk0899.workers.dev/")
-                                            .openConnection() as HttpURLConnection
-
-                                        connection.requestMethod = "POST"
-                                        connection.setRequestProperty("Content-Type", "application/json")
-                                        connection.connectTimeout = 20000
-                                        connection.readTimeout = 60000
-                                        connection.doOutput = true
-
-                                        val body = JSONObject().put("message", question).toString()
-                                        connection.outputStream.use {
-                                            it.write(body.toByteArray(Charsets.UTF_8))
-                                        }
-
-                                        val status = connection.responseCode
-                                        val stream = if (status in 200..299) {
-                                            connection.inputStream
-                                        } else {
-                                            connection.errorStream
-                                        }
-
-                                        val result = stream.bufferedReader().use { it.readText() }
-                                        val json = JSONObject(result)
-
-                                        answer = if (status in 200..299) {
-                                            json.optString("reply", "Koi jawab nahi mila.")
-                                        } else {
-                                            "API Error: " + json.optString("error", "Request failed")
-                                        }
-
-                                        connection.disconnect()
-                                    } catch (e: Exception) {
-                                        answer = "Connection error: ${e.message ?: "Please try again."}"
-                                    }
-
-                                    android.os.Handler(android.os.Looper.getMainLooper()).post {
-    messages.add(ChatMessage(answer, false))
-    loading = false
-}
-                                }.start()
+        Surface(
+            color = Color.White,
+            shadowElevation = 8.dp
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                BasicTextField(
+                    value = question,
+                    onValueChange = { question = it },
+                    modifier = Modifier
+                        .weight(1f)
+                        .background(
+                            Background,
+                            RoundedCornerShape(24.dp)
+                        )
+                        .padding(horizontal = 17.dp, vertical = 14.dp),
+                    textStyle = androidx.compose.ui.text.TextStyle(
+                        color = Dark,
+                        fontSize = 15.sp
+                    ),
+                    singleLine = false,
+                    maxLines = 4,
+                    decorationBox = { innerTextField ->
+                        Box {
+                            if (question.isEmpty()) {
+                                Text(
+                                    "Message ANIS GPT...",
+                                    color = Color.Gray,
+                                    fontSize = 15.sp
+                                )
                             }
-                        },
-                        colors = ButtonDefaults.buttonColors(containerColor = Red),
-                        shape = CircleShape
-                    ) {
-                        Text("Send")
+                            innerTextField()
+                        }
                     }
+                )
+
+                Spacer(Modifier.width(9.dp))
+
+                Button(
+                    onClick = { sendMessage() },
+                    enabled = question.isNotBlank() && !loading,
+                    shape = CircleShape,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Red
+                    ),
+                    contentPadding = PaddingValues(0.dp),
+                    modifier = Modifier.size(48.dp)
+                ) {
+                    Text("↑", fontSize = 25.sp, color = Color.White)
                 }
             }
         }
