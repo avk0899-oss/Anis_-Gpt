@@ -173,10 +173,10 @@ fun AnisGPT() {
                                         answer = "Connection error: ${e.message ?: "Please try again."}"
                                     }
 
-                                    runOnUiThread {
-                                        messages.add(ChatMessage(answer, false))
-                                        loading = false
-                                    }
+                                    android.os.Handler(android.os.Looper.getMainLooper()).post {
+    messages.add(ChatMessage(answer, false))
+    loading = false
+}
                                 }.start()
                             }
                         },
