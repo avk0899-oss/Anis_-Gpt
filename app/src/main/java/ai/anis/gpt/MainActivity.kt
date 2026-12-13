@@ -1,8 +1,7 @@
+
 package ai.anis.gpt
 
 import android.os.Bundle
-import android.content.Context
-import android.net.Uri
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -12,438 +11,514 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import org.json.JSONArray
+import kotlinx.coroutines.delay
 
-private val Red = Color(0xFFE53935)
-private val Dark = Color(0xFF202124)
-private val LightBg = Color(0xFFF7F7F8)
+private val Red = Color(0xFFD92332)
+private val Dark = Color(0xFF202123)
+private val Light = Color(0xFFF7F7F8)
+private val Muted = Color(0xFF777777)
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
-            MaterialTheme {
+            val scheme = lightColorScheme(
+                primary = Red,
+                onPrimary = Color.White,
+                background = Color.White,
+                surface = Color.White,
+                onSurface = Dark
+            )
+            MaterialTheme(colorScheme = scheme) {
                 AnisApp()
             }
         }
     }
 }
 
+data class ChatMessage(
+    val message: String,
+    val fromUser: Boolean
+)
+
+@Composable
+fun AnisLogo(size: Int = 42) {
+    Box(
+        modifier = Modifier
+            .size(size.dp)
+            .background(Red, CircleShape),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = "A",
+            color = Color.White,
+            fontSize = (size / 1.8).sp,
+            fontWeight = FontWeight.Bold
+        )
+    }
+}
+
 @Composable
 fun AnisApp() {
-    val context = LocalContext.current
-    val prefs = remember {
-        context.getSharedPreferences("anis_gpt_data", Context.MODE_PRIVATE)
+    var splash by remember { mutableStateOf(true) }
+    var page by remember { mutableStateOf("Chat") }
+    var selectedPlan by remember { mutableStateOf("Free") }
+    var userName by remember { mutableStateOf("ANIS GPT User") }
+    var email by remember { mutableStateOf("user@anisgpt.com") }
+
+    LaunchedEffect(Unit) {
+        delay(2000)
+        splash = false
     }
 
-    var page by remember { mutableStateOf("Home") }
-    var selectedPlan by remember {
-        mutableStateOf(prefs.getString("plan", "Free") ?: "Free")
+    if (splash) {
+        SplashScreen()
+    } else {
+        MainScreen(
+            page = page,
+            onPageChange = { page = it },
+            selectedPlan = selectedPlan,
+            onPlanChange = { selectedPlan = it },
+            userName = userName,
+            onNameChange = { userName = it },
+            email = email,
+            onEmailChange = { email = it }
+        )
     }
-    var userName by remember {
-        mutableStateOf(prefs.getString("name", "ANIS GPT User") ?: "ANIS GPT User")
-    }
-    var userEmail by remember {
-        mutableStateOf(prefs.getString("email", "") ?: "")
-    }
-    var selectedFile by remember { mutableStateOf("No file selected") }
+}
 
-    val history = remember {
-        mutableStateListOf<String>().apply {
-            val saved = prefs.getString("history", "[]") ?: "[]"
-            try {
-                val array = JSONArray(saved)
-                for (i in 0 until array.length()) {
-                    add(array.getString(i))
-                }
-            } catch (_: Exception) {
-            }
+@Composable
+fun SplashScreen() {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.White),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            AnisLogo(100)
+            Spacer(Modifier.height(18.dp))
+            Text(
+                "ANIS GPT",
+                fontSize = 34.sp,
+                fontWeight = FontWeight.Bold,
+                color = Red
+            )
+            Spacer(Modifier.height(6.dp))
+            Text(
+                "Smarter. Faster. Better.",
+                fontSize = 16.sp,
+                color = Muted
+            )
+            Spacer(Modifier.height(36.dp))
+            LinearProgressIndicator(
+                modifier = Modifier.width(120.dp),
+                color = Red
+            )
         }
     }
+}
 
-    fun saveHistory() {
-        val array = JSONArray()
-        history.forEach { array.put(it) }
-        prefs.edit().putString("history", array.toString()).apply()
-    }
-
-    fun addHistory(question: String) {
-        history.add(0, question)
-        while (history.size > 100) history.removeAt(history.lastIndex)
-        saveHistory()
-    }
-
-    val filePicker = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.GetContent()
-    ) { uri: Uri? ->
-        if (uri != null) {
-            selectedFile = uri.lastPathSegment ?: "Selected file"
-            page = "Files"
-        }
-    }
-
+@Composable
+fun MainScreen(
+    page: String,
+    onPageChange: (String) -> Unit,
+    selectedPlan: String,
+    onPlanChange: (String) -> Unit,
+    userName: String,
+    onNameChange: (String) -> Unit,
+    email: String,
+    onEmailChange: (String) -> Unit
+) {
     Scaffold(
-        containerColor = LightBg,
+        containerColor = Color.White,
+        topBar = {
+            TopBar(
+                page = page,
+                selectedPlan = selectedPlan,
+                onHome = { onPageChange("Chat") }
+            )
+        },
         bottomBar = {
             NavigationBar(containerColor = Color.White) {
-                val navItems = listOf("Home", "Chat", "History", "Plans", "Profile")
-                navItems.forEach { item ->
+                val tabs = listOf(
+                    "Chat" to "●",
+                    "History" to "◷",
+                    "Search" to "⌕",
+                    "Plans" to "♛",
+                    "Profile" to "○"
+                )
+                tabs.forEach { tab ->
                     NavigationBarItem(
-                        selected = page == item,
-                        onClick = { page = item },
+                        selected = page == tab.first,
+                        onClick = { onPageChange(tab.first) },
                         icon = {
                             Text(
-                                when (item) {
-                                    "Home" -> "⌂"
-                                    "Chat" -> "✉"
-                                    "History" -> "◷"
-                                    "Plans" -> "★"
-                                    else -> "●"
-                                },
-                                fontSize = 19.sp
+                                tab.second,
+                                fontSize = 23.sp,
+                                color = if (page == tab.first) Red else Muted
                             )
                         },
-                        label = { Text(item) }
+                        label = {
+                            Text(
+                                tab.first,
+                                fontSize = 11.sp,
+                                color = if (page == tab.first) Red else Muted
+                            )
+                        },
+                        colors = NavigationBarItemDefaults.colors(
+                            indicatorColor = Color(0xFFFFE9EB),
+                            selectedIconColor = Red,
+                            selectedTextColor = Red
+                        )
                     )
                 }
             }
         }
     ) { padding ->
-        Column(
+        Box(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
+                .background(Color.White)
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(Color.White)
-                    .padding(horizontal = 18.dp, vertical = 13.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                AnisLogo()
-                Spacer(Modifier.width(10.dp))
-                Column {
-                    Text(
-                        "ANIS GPT",
-                        fontSize = 20.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Red
-                    )
-                    Text("Smarter. Faster. Better.", fontSize = 10.sp, color = Color.Gray)
-                }
-                Spacer(Modifier.weight(1f))
-                Text(
-                    selectedPlan.uppercase(),
-                    color = Red,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 11.sp
-                )
-            }
-
             when (page) {
-                "Home" -> HomePage(
-                    userName = userName,
-                    selectedPlan = selectedPlan,
-                    openPage = { page = it }
-                )
-
                 "Chat" -> ChatPage(
-                    addHistory = { addHistory(it) }
+                    onOpen = { onPageChange(it) }
                 )
-
-                "History" -> HistoryPage(
-                    history = history,
-                    deleteItem = {
-                        history.remove(it)
-                        saveHistory()
-                    },
-                    clearHistory = {
-                        history.clear()
-                        saveHistory()
-                    }
-                )
-
+                "History" -> HistoryPage()
                 "Search" -> SearchPage()
-
-                "Research" -> ResearchPage()
-
-                "Files" -> FilesPage(
-                    selectedFile = selectedFile,
-                    openPicker = { filePicker.launch("*/*") }
-                )
-
-                "Voice" -> VoicePage()
-
-                "Images" -> ImagePage()
-
                 "Plans" -> PlansPage(
                     selectedPlan = selectedPlan,
-                    choosePlan = {
-                        selectedPlan = it
-                        prefs.edit().putString("plan", it).apply()
-                    }
+                    onSelect = onPlanChange
                 )
-
                 "Profile" -> ProfilePage(
-                    userName = userName,
-                    userEmail = userEmail,
-                    selectedPlan = selectedPlan,
-                    updateName = {
-                        userName = it
-                        prefs.edit().putString("name", it).apply()
-                    },
-                    updateEmail = {
-                        userEmail = it
-                        prefs.edit().putString("email", it).apply()
-                    },
-                    openPage = { page = it }
+                    name = userName,
+                    onNameChange = onNameChange,
+                    email = email,
+                    onEmailChange = onEmailChange,
+                    onOpen = onPageChange
                 )
-
-                "Admin" -> AdminPage(
-                    historyCount = history.size,
-                    selectedPlan = selectedPlan
-                )
-
-                else -> HomePage(
-                    userName = userName,
-                    selectedPlan = selectedPlan,
-                    openPage = { page = it }
-                )
+                "Research" -> ResearchPage()
+                "Files" -> FilesPage()
+                "Voice" -> VoicePage()
+                "Images" -> ImagesPage()
+                "Admin" -> AdminPage()
+                else -> ChatPage(onOpen = { onPageChange(it) })
             }
         }
     }
 }
 
 @Composable
-fun AnisLogo() {
-    Box(
-        modifier = Modifier
-            .size(42.dp)
-            .background(Red, RoundedCornerShape(13.dp)),
-        contentAlignment = Alignment.Center
-    ) {
-        Text("A", color = Color.White, fontSize = 27.sp, fontWeight = FontWeight.Black)
-    }
-}
-
-@Composable
-fun PageHeading(title: String, subtitle: String = "") {
-    Column(Modifier.padding(bottom = 14.dp)) {
-        Text(title, fontSize = 23.sp, fontWeight = FontWeight.Bold, color = Dark)
-        if (subtitle.isNotBlank()) {
-            Text(subtitle, color = Color.Gray, fontSize = 13.sp)
-        }
-    }
-}
-
-@Composable
-fun HomePage(
-    userName: String,
+fun TopBar(
+    page: String,
     selectedPlan: String,
-    openPage: (String) -> Unit
+    onHome: () -> Unit
 ) {
-    Column(
-        Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(18.dp)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(62.dp)
+            .background(Color.White)
+            .padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Text("Welcome back,", color = Color.Gray)
-        Text(userName, fontSize = 25.sp, fontWeight = FontWeight.Bold)
-        Spacer(Modifier.height(18.dp))
-
-        Card(
-            colors = CardDefaults.cardColors(containerColor = Red),
-            shape = RoundedCornerShape(18.dp),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column(Modifier.padding(20.dp)) {
-                Text("Your AI Assistant", color = Color.White, fontSize = 22.sp,
-                    fontWeight = FontWeight.Bold)
-                Text(
-                    "Ask anything. Get things done.",
-                    color = Color.White
-                )
-                Spacer(Modifier.height(15.dp))
-                Button(
-                    onClick = { openPage("Chat") },
-                    colors = ButtonDefaults.buttonColors(containerColor = Color.White)
-                ) {
-                    Text("Start chatting", color = Red)
-                }
-            }
+        AnisLogo(36)
+        Spacer(Modifier.width(10.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                "ANIS GPT",
+                fontSize = 19.sp,
+                fontWeight = FontWeight.Bold,
+                color = Dark
+            )
+            Text(
+                "Smarter. Faster. Better.",
+                fontSize = 10.sp,
+                color = Muted
+            )
         }
-
-        Spacer(Modifier.height(20.dp))
-        Text("AI Tools", fontSize = 20.sp, fontWeight = FontWeight.Bold)
-        Spacer(Modifier.height(10.dp))
-
-        val tools = listOf(
-            "Chat" to "Ask questions and get AI answers",
-            "Search" to "Web search demo",
-            "Research" to "Deep research workspace",
-            "Files" to "Select a document or image",
-            "Voice" to "Voice assistant demo",
-            "Images" to "AI image studio demo",
-            "History" to "Your saved chat questions",
-            "Plans" to "Free, Premium and Pro plans"
+        Surface(
+            color = Color(0xFFFFE9EB),
+            shape = RoundedCornerShape(20.dp)
+        ) {
+            Text(
+                selectedPlan,
+                color = Red,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
+            )
+        }
+        Spacer(Modifier.width(12.dp))
+        Text(
+            "☰",
+            fontSize = 23.sp,
+            color = Dark,
+            modifier = Modifier.clickable { onHome() }
         )
-
-        tools.chunked(2).forEach { pair ->
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                pair.forEach { tool ->
-                    Card(
-                        modifier = Modifier
-                            .weight(1f)
-                            .padding(bottom = 10.dp)
-                            .clickable { openPage(tool.first) },
-                        colors = CardDefaults.cardColors(containerColor = Color.White),
-                        shape = RoundedCornerShape(15.dp)
-                    ) {
-                        Column(Modifier.padding(14.dp)) {
-                            Text(tool.first, fontWeight = FontWeight.Bold, color = Red)
-                            Spacer(Modifier.height(5.dp))
-                            Text(tool.second, fontSize = 11.sp, color = Color.Gray)
-                        }
-                    }
-                }
-                if (pair.size == 1) Spacer(Modifier.weight(1f))
-            }
-        }
-
-        Card(
-            colors = CardDefaults.cardColors(containerColor = Color.White),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column(Modifier.padding(15.dp)) {
-                Text("Current plan: $selectedPlan", fontWeight = FontWeight.Bold)
-                Text("Manage your subscription and features.", color = Color.Gray)
-                TextButton(onClick = { openPage("Plans") }) {
-                    Text("View plans", color = Red)
-                }
-            }
-        }
     }
+    HorizontalDivider(color = Color(0xFFEEEEEE))
 }
 
 @Composable
-fun ChatPage(addHistory: (String) -> Unit) {
-    var question by remember { mutableStateOf("") }
-    val messages = remember { mutableStateListOf<Pair<String, String>>() }
+fun ChatPage(onOpen: (String) -> Unit) {
+    val messages = remember {
+        mutableStateListOf<ChatMessage>()
+    }
+    var input by remember { mutableStateOf("") }
 
-    Column(Modifier.fillMaxSize().padding(16.dp)) {
-        PageHeading("ANIS GPT Chat", "Your AI conversation")
-
-        LazyColumn(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            if (messages.isEmpty()) {
-                item {
-                    Text(
-                        "Assalam-o-Alaikum! Main ANIS GPT demo hoon. Apna sawal likhein.",
-                        color = Color.Gray
-                    )
-                }
-            }
-            items(messages) { message ->
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(
-                        containerColor = if (message.first == "You") {
-                            Color(0xFFFFEBEE)
-                        } else {
-                            Color.White
-                        }
-                    )
-                ) {
-                    Column(Modifier.padding(13.dp)) {
-                        Text(message.first, color = Red, fontWeight = FontWeight.Bold)
-                        Text(message.second)
-                    }
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = 14.dp)
+    ) {
+        if (messages.isEmpty()) {
+            Spacer(Modifier.weight(1f))
+            AnisLogo(66)
+            Spacer(Modifier.height(18.dp))
+            Text(
+                "What can I help with?",
+                fontSize = 26.sp,
+                fontWeight = FontWeight.Bold,
+                color = Dark
+            )
+            Text(
+                "Ask anything. Let's get started.",
+                color = Muted,
+                fontSize = 14.sp
+            )
+            Spacer(Modifier.height(24.dp))
+            FeatureSuggestions(onOpen)
+            Spacer(Modifier.weight(1f))
+        } else {
+            LazyColumn(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+                contentPadding = PaddingValues(vertical = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                items(messages) { item ->
+                    MessageBubble(item)
                 }
             }
         }
 
-        OutlinedTextField(
-            value = question,
-            onValueChange = { question = it },
-            modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text("Message ANIS GPT...") },
-            shape = RoundedCornerShape(15.dp),
-            maxLines = 4
-        )
-        Spacer(Modifier.height(8.dp))
-        Button(
-            onClick = {
-                val q = question.trim()
-                if (q.isNotEmpty()) {
-                    messages.add("You" to q)
-                    addHistory(q)
+        ChatComposer(
+            value = input,
+            onValueChange = { input = it },
+            onSend = {
+                if (input.isNotBlank()) {
+                    val question = input.trim()
+                    messages.add(ChatMessage(question, true))
                     messages.add(
-                        "ANIS GPT" to
-                            "Yeh demo response hai. Real AI jawab ke liye API backend connect karna hoga."
+                        ChatMessage(
+                            "This is the ANIS GPT demo. Connect the AI API to receive real AI answers.",
+                            false
+                        )
                     )
-                    question = ""
+                    input = ""
                 }
             },
-            modifier = Modifier.fillMaxWidth(),
-            colors = ButtonDefaults.buttonColors(containerColor = Red)
-        ) {
-            Text("Send message")
+            onFiles = { onOpen("Files") },
+            onVoice = { onOpen("Voice") }
+        )
+        Spacer(Modifier.height(8.dp))
+    }
+}
+
+@Composable
+fun FeatureSuggestions(onOpen: (String) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            SuggestionCard("⌕", "Web Search") { onOpen("Search") }
+            SuggestionCard("▤", "Deep Research") { onOpen("Research") }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            SuggestionCard("▣", "Upload Files") { onOpen("Files") }
+            SuggestionCard("✧", "AI Images") { onOpen("Images") }
         }
     }
 }
 
 @Composable
-fun HistoryPage(
-    history: List<String>,
-    deleteItem: (String) -> Unit,
-    clearHistory: () -> Unit
+fun SuggestionCard(
+    icon: String,
+    title: String,
+    onClick: () -> Unit
 ) {
-    Column(Modifier.fillMaxSize().padding(16.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            PageHeading("Chat History", "Saved questions on this device")
-            Spacer(Modifier.weight(1f))
-            TextButton(onClick = clearHistory) {
-                Text("Clear all", color = Red)
-            }
+    Card(
+        modifier = Modifier
+            .weight(1f)
+            .height(66.dp)
+            .clickable { onClick() },
+        shape = RoundedCornerShape(14.dp),
+        colors = CardDefaults.cardColors(containerColor = Color.White),
+        border = androidx.compose.foundation.BorderStroke(
+            1.dp,
+            Color(0xFFE7E7E7)
+        )
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(icon, fontSize = 25.sp, color = Red)
+            Spacer(Modifier.width(8.dp))
+            Text(title, fontSize = 13.sp, fontWeight = FontWeight.Medium)
         }
+    }
+}
 
-        if (history.isEmpty()) {
-            Text("Abhi koi history nahi hai.", color = Color.Gray)
-        } else {
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(history) { item ->
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = CardDefaults.cardColors(containerColor = Color.White)
-                    ) {
-                        Row(
-                            Modifier.padding(12.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(item, modifier = Modifier.weight(1f))
-                            TextButton(onClick = { deleteItem(item) }) {
-                                Text("Delete", color = Red)
-                            }
-                        }
-                    }
+@Composable
+fun MessageBubble(message: ChatMessage) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = if (message.fromUser) Arrangement.End else Arrangement.Start,
+        verticalAlignment = Alignment.Top
+    ) {
+        if (!message.fromUser) {
+            AnisLogo(30)
+            Spacer(Modifier.width(8.dp))
+        }
+        Surface(
+            color = if (message.fromUser) Color(0xFFF0F0F0) else Color.White,
+            shape = RoundedCornerShape(18.dp),
+            border = if (message.fromUser) null else
+                androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFEEEEEE)),
+            modifier = Modifier.widthIn(max = 285.dp)
+        ) {
+            Text(
+                message.message,
+                modifier = Modifier.padding(13.dp),
+                fontSize = 15.sp,
+                color = Dark
+            )
+        }
+    }
+}
+
+@Composable
+fun ChatComposer(
+    value: String,
+    onValueChange: (String) -> Unit,
+    onSend: () -> Unit,
+    onFiles: () -> Unit,
+    onVoice: () -> Unit
+) {
+    Surface(
+        shape = RoundedCornerShape(24.dp),
+        color = Color.White,
+        border = androidx.compose.foundation.BorderStroke(
+            1.dp,
+            Color(0xFFDADCE0)
+        ),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(Modifier.padding(horizontal = 13.dp, vertical = 7.dp)) {
+            TextField(
+                value = value,
+                onValueChange = onValueChange,
+                placeholder = { Text("Message ANIS GPT...", color = Muted) },
+                modifier = Modifier.fillMaxWidth(),
+                minLines = 1,
+                maxLines = 4,
+                colors = TextFieldDefaults.colors(
+                    focusedContainerColor = Color.Transparent,
+                    unfocusedContainerColor = Color.Transparent,
+                    focusedIndicatorColor = Color.Transparent,
+                    unfocusedIndicatorColor = Color.Transparent
+                )
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                TextButton(onClick = onFiles) {
+                    Text("＋  Attach", color = Dark)
+                }
+                TextButton(onClick = onVoice) {
+                    Text("🎙", color = Dark)
+                }
+                Spacer(Modifier.weight(1f))
+                Button(
+                    onClick = onSend,
+                    shape = CircleShape,
+                    contentPadding = PaddingValues(0.dp),
+                    modifier = Modifier.size(42.dp)
+                ) {
+                    Text("↑", fontSize = 23.sp)
                 }
             }
+        }
+    }
+}
+
+@Composable
+fun HistoryPage() {
+    var history by remember {
+        mutableStateOf(
+            listOf(
+                "What is Artificial Intelligence?",
+                "Explain how solar energy works",
+                "Write a professional email",
+                "Tell me about Android development"
+            )
+        )
+    }
+
+    Column(Modifier.fillMaxSize().padding(18.dp)) {
+        PageHeading("Chat History", "Your saved conversations")
+        Spacer(Modifier.height(18.dp))
+        if (history.isEmpty()) {
+            EmptyMessage("No conversations yet.")
+        }
+        history.forEach { item ->
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 10.dp),
+                colors = CardDefaults.cardColors(containerColor = Light)
+            ) {
+                Row(
+                    modifier = Modifier.padding(15.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("▤", color = Red, fontSize = 22.sp)
+                    Spacer(Modifier.width(12.dp))
+                    Text(item, modifier = Modifier.weight(1f), fontSize = 14.sp)
+                    Text(
+                        "✕",
+                        color = Red,
+                        modifier = Modifier.clickable {
+                            history = history - item
+                        }
+                    )
+                }
+            }
+        }
+        OutlinedButton(
+            onClick = { history = emptyList() },
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text("Clear History", color = Red)
         }
     }
 }
@@ -451,34 +526,35 @@ fun HistoryPage(
 @Composable
 fun SearchPage() {
     var query by remember { mutableStateOf("") }
-    var result by remember { mutableStateOf("") }
+    var searched by remember { mutableStateOf(false) }
 
-    Column(Modifier.fillMaxSize().padding(16.dp)) {
-        PageHeading("Live Web Search", "Search workspace demo")
+    Column(Modifier.fillMaxSize().padding(18.dp)) {
+        PageHeading("Web Search", "Search the web with ANIS GPT")
+        Spacer(Modifier.height(22.dp))
         OutlinedTextField(
             value = query,
             onValueChange = { query = it },
             modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text("What do you want to search?") }
+            placeholder = { Text("What do you want to search?") },
+            shape = RoundedCornerShape(18.dp),
+            leadingIcon = { Text("⌕", fontSize = 24.sp) }
         )
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(12.dp))
         Button(
-            onClick = {
-                result = if (query.isBlank()) {
-                    "Pehle search query likhein."
-                } else {
-                    "Search demo: \"$query\"\n\nLive web results abhi connect nahi hain. Tavily ya doosra search API backend se connect karna hoga."
-                }
-            },
-            colors = ButtonDefaults.buttonColors(containerColor = Red)
+            onClick = { searched = query.isNotBlank() },
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(25.dp)
         ) {
-            Text("Search")
+            Text("⌕   Search")
         }
-        Spacer(Modifier.height(15.dp))
-        if (result.isNotBlank()) {
-            Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
-                Text(result, Modifier.padding(15.dp))
-            }
+        Spacer(Modifier.height(28.dp))
+        if (searched) {
+            InfoCard(
+                "Search demo",
+                "Your search request is ready. Connect the search API to retrieve live web results."
+            )
+        } else {
+            EmptyMessage("Search smarter with ANIS GPT")
         }
     }
 }
@@ -486,128 +562,139 @@ fun SearchPage() {
 @Composable
 fun ResearchPage() {
     var topic by remember { mutableStateOf("") }
-    var result by remember { mutableStateOf("") }
+    var started by remember { mutableStateOf(false) }
 
-    Column(Modifier.fillMaxSize().padding(16.dp)) {
-        PageHeading("Deep Research", "Research workspace demo")
+    Column(Modifier.fillMaxSize().padding(18.dp)) {
+        PageHeading("Deep Research", "Research any topic in depth")
+        Spacer(Modifier.height(22.dp))
         OutlinedTextField(
             value = topic,
             onValueChange = { topic = it },
             modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text("Enter your research topic") },
-            minLines = 3
+            minLines = 4,
+            placeholder = { Text("Enter your research topic...") },
+            shape = RoundedCornerShape(15.dp)
         )
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(14.dp))
         Button(
-            onClick = {
-                result = if (topic.isBlank()) {
-                    "Research topic likhein."
-                } else {
-                    "Research topic: $topic\n\nDemo mode: Real research, source verification aur citations ke liye research API backend connect karna hoga."
-                }
-            },
-            colors = ButtonDefaults.buttonColors(containerColor = Red)
+            onClick = { started = topic.isNotBlank() },
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(25.dp)
         ) {
-            Text("Start research")
+            Text("⌕   Start Research")
         }
-        Spacer(Modifier.height(15.dp))
-        if (result.isNotBlank()) {
-            Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
-                Text(result, Modifier.padding(15.dp))
-            }
+        Spacer(Modifier.height(22.dp))
+        if (started) {
+            InfoCard(
+                "Research demo",
+                "Topic received: $topic\n\nConnect the research API to generate a detailed report with sources and citations."
+            )
+        } else {
+            EmptyMessage("Get detailed research with sources")
         }
     }
 }
 
 @Composable
-fun FilesPage(selectedFile: String, openPicker: () -> Unit) {
-    Column(Modifier.fillMaxSize().padding(16.dp)) {
-        PageHeading("File Analysis", "PDF, Word, TXT and images")
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = Color.White)
+fun FilesPage() {
+    var selectedFile by remember { mutableStateOf("No file selected") }
+    val launcher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent()
+    ) { uri ->
+        if (uri != null) selectedFile = uri.lastPathSegment ?: "File selected"
+    }
+
+    Column(Modifier.fillMaxSize().padding(18.dp)) {
+        PageHeading("Files", "Upload documents and images")
+        Spacer(Modifier.height(24.dp))
+        InfoCard(
+            "Supported file selection",
+            "Choose a PDF, Word document, TXT file or image from your phone."
+        )
+        Spacer(Modifier.height(18.dp))
+        Button(
+            onClick = { launcher.launch("*/*") },
+            modifier = Modifier.fillMaxWidth()
         ) {
-            Column(
-                Modifier.fillMaxWidth().padding(20.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Text("＋", fontSize = 40.sp, color = Red)
-                Text("Upload a file", fontWeight = FontWeight.Bold)
-                Text("Choose a file from your phone", color = Color.Gray)
-                Spacer(Modifier.height(12.dp))
-                Button(
-                    onClick = openPicker,
-                    colors = ButtonDefaults.buttonColors(containerColor = Red)
-                ) {
-                    Text("Select file")
-                }
-                Spacer(Modifier.height(10.dp))
-                Text("Selected: $selectedFile", fontSize = 12.sp)
-            }
+            Text("＋   Choose a File")
         }
-        Spacer(Modifier.height(15.dp))
+        Spacer(Modifier.height(16.dp))
+        Text("Selected: $selectedFile", color = Muted)
+        Spacer(Modifier.height(12.dp))
         Text(
-            "Demo note: File select hoti hai, lekin document reading, OCR aur summary ke liye file-analysis backend add karna hoga.",
-            color = Color.Gray
+            "File reading and document questions need the document-processing API.",
+            color = Muted,
+            fontSize = 13.sp
         )
     }
 }
 
 @Composable
 fun VoicePage() {
-    var status by remember { mutableStateOf("Voice demo ready") }
+    var listening by remember { mutableStateOf(false) }
 
     Column(
-        Modifier.fillMaxSize().padding(20.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
+        modifier = Modifier.fillMaxSize().padding(20.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
     ) {
-        PageHeading("Voice Assistant", "Speak with ANIS GPT")
-        Spacer(Modifier.height(50.dp))
-        Text("🎙", fontSize = 75.sp)
-        Spacer(Modifier.height(20.dp))
-        Text(status, color = Color.Gray)
-        Spacer(Modifier.height(20.dp))
-        Button(
-            onClick = {
-                status = "Voice feature demo hai. Microphone aur speech recognition abhi connect nahi."
-            },
-            colors = ButtonDefaults.buttonColors(containerColor = Red)
+        PageHeading("Voice Assistant", "Talk with ANIS GPT")
+        Spacer(Modifier.height(45.dp))
+        Surface(
+            color = Color(0xFFFFE9EB),
+            shape = CircleShape,
+            modifier = Modifier.size(120.dp).clickable {
+                listening = !listening
+            }
         ) {
-            Text("Start voice")
+            Box(contentAlignment = Alignment.Center) {
+                Text("🎙", fontSize = 48.sp)
+            }
         }
+        Spacer(Modifier.height(20.dp))
+        Text(
+            if (listening) "Voice demo selected" else "Tap the microphone",
+            color = Dark,
+            fontWeight = FontWeight.SemiBold
+        )
+        Spacer(Modifier.height(10.dp))
+        Text(
+            "Speech recognition and spoken AI replies require voice integration.",
+            color = Muted,
+            textAlign = TextAlign.Center
+        )
     }
 }
 
 @Composable
-fun ImagePage() {
+fun ImagesPage() {
     var prompt by remember { mutableStateOf("") }
-    var status by remember { mutableStateOf("") }
+    var requested by remember { mutableStateOf(false) }
 
-    Column(Modifier.fillMaxSize().padding(16.dp)) {
-        PageHeading("AI Image Studio", "Create images from text")
+    Column(Modifier.fillMaxSize().padding(18.dp)) {
+        PageHeading("AI Images", "Create images from your ideas")
+        Spacer(Modifier.height(22.dp))
         OutlinedTextField(
             value = prompt,
             onValueChange = { prompt = it },
             modifier = Modifier.fillMaxWidth(),
+            minLines = 3,
             placeholder = { Text("Describe the image you want...") },
-            minLines = 3
+            shape = RoundedCornerShape(15.dp)
         )
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(14.dp))
         Button(
-            onClick = {
-                status = if (prompt.isBlank()) {
-                    "Pehle image description likhein."
-                } else {
-                    "Image generation demo hai. Image API connect hone ke baad image generate hogi."
-                }
-            },
-            colors = ButtonDefaults.buttonColors(containerColor = Red)
+            onClick = { requested = prompt.isNotBlank() },
+            modifier = Modifier.fillMaxWidth()
         ) {
-            Text("Generate image")
+            Text("✧   Generate Image")
         }
-        if (status.isNotBlank()) {
-            Spacer(Modifier.height(15.dp))
-            Text(status, color = Color.Gray)
+        if (requested) {
+            Spacer(Modifier.height(16.dp))
+            InfoCard(
+                "Image demo",
+                "Your prompt is ready. Connect an image-generation service to create the image."
+            )
         }
     }
 }
@@ -615,64 +702,45 @@ fun ImagePage() {
 @Composable
 fun PlansPage(
     selectedPlan: String,
-    choosePlan: (String) -> Unit
+    onSelect: (String) -> Unit
 ) {
     Column(
         Modifier
             .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(16.dp)
+            .padding(horizontal = 16.dp)
     ) {
         PageHeading("Choose Your Plan", "Upgrade your AI experience")
-
-        PlanCard(
-            name = "Free",
-            price = "$0",
-            details = listOf(
-                "5 AI messages per day",
-                "Basic AI chat",
-                "Ads supported"
-            ),
-            selected = selectedPlan == "Free",
-            onSelect = { choosePlan("Free") }
-        )
-
-        PlanCard(
-            name = "Premium",
-            price = "$4.99 / month",
-            details = listOf(
-                "100 AI messages per day",
-                "Advanced AI access",
-                "Deep Research",
-                "Document analysis",
-                "No ads"
-            ),
-            selected = selectedPlan == "Premium",
-            onSelect = { choosePlan("Premium") }
-        )
-
-        PlanCard(
-            name = "Pro",
-            price = "$9.99 / month",
-            details = listOf(
-                "300 AI messages per day",
-                "Advanced AI access",
-                "Deep Research and document analysis",
-                "Priority access",
-                "No ads"
-            ),
-            selected = selectedPlan == "Pro",
-            onSelect = { choosePlan("Pro") }
-        )
-
-        Spacer(Modifier.height(12.dp))
-        Card(colors = CardDefaults.cardColors(containerColor = Color(0xFFFFF3E0))) {
-            Text(
-                "DEMO ONLY: Plan select karne se abhi payment nahi hoti. Real subscription ke liye Google Play Billing aur secure payment verification backend zaroori hai. Prices final nahi hain.",
-                Modifier.padding(14.dp),
-                color = Color(0xFF795548),
-                fontSize = 12.sp
-            )
+        Spacer(Modifier.height(14.dp))
+        LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            item {
+                PlanCard(
+                    "Free", "$0", "Forever",
+                    listOf("5 AI messages per day", "Basic AI chat", "Ads supported"),
+                    selectedPlan == "Free"
+                ) { onSelect("Free") }
+            }
+            item {
+                PlanCard(
+                    "Premium", "$4.99", "month",
+                    listOf("100 AI messages per day", "Advanced features", "Deep Research", "No ads"),
+                    selectedPlan == "Premium"
+                ) { onSelect("Premium") }
+            }
+            item {
+                PlanCard(
+                    "Pro", "$9.99", "month",
+                    listOf("300 AI messages per day", "Full features", "Priority access", "No ads"),
+                    selectedPlan == "Pro"
+                ) { onSelect("Pro") }
+            }
+            item {
+                Text(
+                    "Demo only: selecting a plan does not charge money or activate paid services. Real subscriptions require secure payment verification.",
+                    fontSize = 12.sp,
+                    color = Muted,
+                    modifier = Modifier.padding(vertical = 8.dp)
+                )
+            }
         }
     }
 }
@@ -681,38 +749,47 @@ fun PlansPage(
 fun PlanCard(
     name: String,
     price: String,
-    details: List<String>,
+    period: String,
+    features: List<String>,
     selected: Boolean,
     onSelect: () -> Unit
 ) {
     Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(bottom = 13.dp),
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(17.dp),
         colors = CardDefaults.cardColors(
-            containerColor = if (selected) Color(0xFFFFEBEE) else Color.White
+            containerColor = if (selected) Color(0xFFFFF5F5) else Color.White
         ),
-        shape = RoundedCornerShape(16.dp)
+        border = androidx.compose.foundation.BorderStroke(
+            if (selected) 1.5.dp else 1.dp,
+            if (selected) Red else Color(0xFFE4E4E4)
+        )
     ) {
-        Column(Modifier.padding(17.dp)) {
+        Column(Modifier.padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(name, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                Text(name, fontSize = 19.sp, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.weight(1f))
-                Text(price, color = Red, fontWeight = FontWeight.Bold)
+                if (name == "Premium") {
+                    Text("POPULAR", color = Red, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+            Spacer(Modifier.height(5.dp))
+            Row(verticalAlignment = Alignment.Bottom) {
+                Text(price, fontSize = 25.sp, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.width(5.dp))
+                Text("/ $period", color = Muted, fontSize = 13.sp)
             }
             Spacer(Modifier.height(10.dp))
-            details.forEach {
-                Text("✓  $it", modifier = Modifier.padding(vertical = 3.dp))
+            features.forEach {
+                Text("✓  $it", fontSize = 13.sp, modifier = Modifier.padding(vertical = 3.dp))
             }
             Spacer(Modifier.height(10.dp))
-            Button(
+            OutlinedButton(
                 onClick = onSelect,
                 modifier = Modifier.fillMaxWidth(),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = if (selected) Color.DarkGray else Red
-                )
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = Red)
             ) {
-                Text(if (selected) "Selected (Demo)" else "Select $name")
+                Text(if (selected) "Current Demo Plan" else "Select $name")
             }
         }
     }
@@ -720,121 +797,139 @@ fun PlanCard(
 
 @Composable
 fun ProfilePage(
-    userName: String,
-    userEmail: String,
-    selectedPlan: String,
-    updateName: (String) -> Unit,
-    updateEmail: (String) -> Unit,
-    openPage: (String) -> Unit
+    name: String,
+    onNameChange: (String) -> Unit,
+    email: String,
+    onEmailChange: (String) -> Unit,
+    onOpen: (String) -> Unit
 ) {
-    var name by remember(userName) { mutableStateOf(userName) }
-    var email by remember(userEmail) { mutableStateOf(userEmail) }
+    var editing by remember { mutableStateOf(false) }
 
     Column(
         Modifier
             .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(16.dp)
+            .padding(18.dp)
     ) {
-        PageHeading("My Profile", "Account settings")
-        Card(
-            colors = CardDefaults.cardColors(containerColor = Color.White),
-            modifier = Modifier.fillMaxWidth()
+        PageHeading("My Profile", "Manage your account")
+        Spacer(Modifier.height(24.dp))
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Column(Modifier.padding(16.dp)) {
-                Text("Name")
-                OutlinedTextField(
-                    value = name,
-                    onValueChange = { name = it },
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Spacer(Modifier.height(10.dp))
-                Text("Email")
-                OutlinedTextField(
-                    value = email,
-                    onValueChange = { email = it },
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Spacer(Modifier.height(10.dp))
-                Button(
-                    onClick = {
-                        updateName(name)
-                        updateEmail(email)
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = Red)
-                ) {
-                    Text("Save profile")
-                }
+            AnisLogo(76)
+            Spacer(Modifier.height(12.dp))
+            Text(name, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            Text(email, color = Muted, fontSize = 13.sp)
+        }
+        Spacer(Modifier.height(25.dp))
+
+        if (editing) {
+            OutlinedTextField(
+                value = name,
+                onValueChange = onNameChange,
+                label = { Text("Name") },
+                modifier = Modifier.fillMaxWidth()
+            )
+            OutlinedTextField(
+                value = email,
+                onValueChange = onEmailChange,
+                label = { Text("Email") },
+                modifier = Modifier.fillMaxWidth()
+            )
+            Button(
+                onClick = { editing = false },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("Save Profile")
             }
+        } else {
+            ProfileRow("Edit Profile", "›") { editing = true }
+            ProfileRow("Manage Plans", "›") { onOpen("Plans") }
+            ProfileRow("Chat History", "›") { onOpen("History") }
+            ProfileRow("Files", "›") { onOpen("Files") }
+            ProfileRow("Admin Demo", "›") { onOpen("Admin") }
+            ProfileRow("About ANIS GPT", "›") { onOpen("About") }
         }
-
-        Spacer(Modifier.height(15.dp))
-        Card(
-            colors = CardDefaults.cardColors(containerColor = Color.White),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column(Modifier.padding(16.dp)) {
-                Text("Current plan: $selectedPlan", fontWeight = FontWeight.Bold)
-                TextButton(onClick = { openPage("Plans") }) {
-                    Text("Manage plans", color = Red)
-                }
-            }
-        }
-
-        Spacer(Modifier.height(10.dp))
-        OutlinedButton(
-            onClick = { openPage("Admin") },
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Text("Admin Dashboard (Demo)")
-        }
-
-        Text(
-            "This is a local demo profile. Real login, account security and admin permissions are not connected.",
-            color = Color.Gray,
-            fontSize = 12.sp,
-            modifier = Modifier.padding(top = 12.dp)
-        )
     }
 }
 
 @Composable
-fun AdminPage(historyCount: Int, selectedPlan: String) {
-    Column(
-        Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(16.dp)
+fun ProfileRow(
+    title: String,
+    symbol: String,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onClick() }
+            .padding(vertical = 15.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        PageHeading("Admin Dashboard", "Local demo statistics")
+        Text(title, modifier = Modifier.weight(1f), fontSize = 15.sp)
+        Text(symbol, color = Red, fontSize = 23.sp)
+    }
+    HorizontalDivider(color = Color(0xFFEEEEEE))
+}
 
-        AdminStat("Saved questions", historyCount.toString())
-        AdminStat("Selected plan", selectedPlan)
-        AdminStat("App status", "Demo mode")
-        AdminStat("Payment verification", "Not connected")
-        AdminStat("API services", "Not connected")
-
-        Spacer(Modifier.height(15.dp))
+@Composable
+fun AdminPage() {
+    Column(Modifier.fillMaxSize().padding(18.dp)) {
+        PageHeading("Admin Dashboard", "Demo overview")
+        Spacer(Modifier.height(18.dp))
+        InfoCard("Users", "User management preview")
+        InfoCard("Subscriptions", "Free, Premium and Pro plan overview")
+        InfoCard("Usage", "AI usage statistics preview")
         Text(
-            "Security notice: Yeh public demo admin screen hai. Isay real users, payments ya account management ke liye secure admin panel na samjhein. Real admin access server-side authentication se control hoga.",
-            color = Color.Gray,
+            "This is a local demo screen, not a secure live admin system.",
+            color = Muted,
             fontSize = 12.sp
         )
     }
 }
 
 @Composable
-fun AdminStat(title: String, value: String) {
+fun InfoCard(title: String, description: String) {
     Card(
-        modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp),
-        colors = CardDefaults.cardColors(containerColor = Color.White)
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(bottom = 12.dp),
+        shape = RoundedCornerShape(15.dp),
+        colors = CardDefaults.cardColors(containerColor = Light)
     ) {
-        Row(
-            Modifier.fillMaxWidth().padding(17.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(title, color = Color.Gray, modifier = Modifier.weight(1f))
-            Text(value, fontWeight = FontWeight.Bold, color = Red)
+        Column(Modifier.padding(16.dp)) {
+            Text(title, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+            Spacer(Modifier.height(6.dp))
+            Text(description, color = Muted, fontSize = 13.sp)
         }
+    }
+}
+
+@Composable
+fun PageHeading(title: String, subtitle: String) {
+    Column {
+        Text(
+            title,
+            fontSize = 25.sp,
+            fontWeight = FontWeight.Bold,
+            color = Dark
+        )
+        Spacer(Modifier.height(4.dp))
+        Text(subtitle, fontSize = 13.sp, color = Muted)
+    }
+}
+
+@Composable
+fun EmptyMessage(text: String) {
+    Box(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 35.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text,
+            color = Muted,
+            textAlign = TextAlign.Center,
+            fontSize = 14.sp
+        )
     }
 }
