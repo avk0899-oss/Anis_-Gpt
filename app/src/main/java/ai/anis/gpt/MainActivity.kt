@@ -1,39 +1,4 @@
-the ANIS GPT demo. Connect the AI API to receive real AI answers.",
-                            false
-                        )
-                    )
-                    input = ""
-                }
-            },
-            onFiles = { onOpen("Files") },
-            onVoice = { onOpen("Voice") }
-        )
-        Spacer(Modifier.height(8.dp))
-    }
-}
 
-@Composable
-fun FeatureSuggestions(onOpen: (String) -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            SuggestionCard("⌕", "Web Search") { onOpen("Search") }
-            SuggestionCard("▤", "Deep Research") { onOpen("Research") }
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            SuggestionCard("▣", "Upload Files") { onOpen("Files") }
-            SuggestionCard("✧", "AI Images") { onOpen("Images") }
-        }
-    }
-}
-
-@Composable
-fun SuggestionCard(
-    icon: String,
-    title: String,
-    onClick: () -> Unit
-) {
-    Card(
-        modifier = Modifier
             .weight(1f)
             .height(66.dp)
             .clickable { onClick() },
